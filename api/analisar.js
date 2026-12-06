@@ -40,11 +40,9 @@ module.exports = async (req, res) => {
     const prompt = `
 Analise esta imagem de uma tabela de resultados de Free Fire.
 
-Extraia TODOS os jogadores que conseguir identificar.
-Não invente informações. Se um dado não estiver visível,
-use null.
+Identifique TODOS os jogadores visíveis e extraia seus dados.
 
-Responda SOMENTE com JSON válido neste formato:
+Retorne SOMENTE JSON válido neste formato:
 
 {
   "players": [
@@ -62,13 +60,15 @@ Responda SOMENTE com JSON válido neste formato:
   ]
 }
 
-Regras:
-- Cada jogador deve aparecer apenas uma vez.
+REGRAS:
+- Não invente informações.
+- Use null quando um dado não estiver visível.
+- Preserve exatamente os nomes dos jogadores.
 - Kills deve ser um número inteiro.
-- Não confunda posição no ranking com quantidade de kills.
-- Preserve exatamente os nomes visíveis.
-- Se não conseguir ler um nome, não invente.
-- Se não houver jogadores identificáveis, retorne players vazio.
+- Não confunda posição com quantidade de kills.
+- Não repita jogadores.
+- Não invente nomes ilegíveis.
+- Se não identificar jogadores, retorne players vazio.
 `;
 
     const response = await fetch(
@@ -81,6 +81,11 @@ Regras:
         },
         body: JSON.stringify({
           model: "gemini-3.8-flash",
+
+          generation_config: {
+            thinking_level: "low"
+          },
+
           input: [
             {
               type: "text",
@@ -106,7 +111,7 @@ Regras:
       console.error("Resposta inválida do Gemini:", responseText);
 
       return res.status(502).json({
-        error: "O Google retornou uma resposta que não é JSON válido."
+        error: "O Google retornou uma resposta inválida."
       });
     }
 
@@ -147,17 +152,17 @@ Regras:
 
     try {
       data = JSON.parse(cleanOutput);
-    } catch (error) {
+    } catch {
       console.error("JSON gerado pelo Gemini:", output);
 
       return res.status(502).json({
-        error: "O Gemini respondeu, mas os dados vieram em formato inválido."
+        error: "O Gemini respondeu em formato inválido."
       });
     }
 
     if (!Array.isArray(data.players)) {
       return res.status(502).json({
-        error: "A resposta do Gemini não contém uma lista válida de jogadores."
+        error: "A resposta não contém uma lista válida de jogadores."
       });
     }
 
