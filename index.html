@@ -116,21 +116,13 @@ button:disabled {
   background: #383f50;
 }
 
-.tabs {
-  display: flex;
-  gap: 12px;
-  margin: 20px 0;
+.save-button {
+  background: #16a34a;
+  margin-right: 10px;
 }
 
-.tab {
-  background: #202431;
-  padding: 12px 20px;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.tab.active {
-  background: #9333ea;
+.save-button:hover {
+  background: #15803d;
 }
 
 #preview {
@@ -281,31 +273,31 @@ footer {
     <h2>Jogadores identificados</h2>
 
     <p class="subtitle">
-      Confira os dados que a IA conseguiu identificar.
+      Confira os dados antes de salvar no ranking.
     </p>
 
     <div id="analysisResults"></div>
 
-    <p class="status">
-      Estes dados ainda não foram salvos no ranking.
-    </p>
+    <button id="saveButton" class="save-button" disabled>
+      💾 Salvar no ranking
+    </button>
+
+    <button id="newAnalysisButton" class="secondary-button">
+      Nova análise
+    </button>
+
+    <div id="saveStatus" class="status"></div>
   </section>
 
   <section class="panel">
     <h2>Rankings</h2>
 
     <div class="tabs">
-      <div
-        class="tab active"
-        onclick="changeTab(this, 'individual')"
-      >
+      <div class="tab active" onclick="changeTab(this, 'individual')">
         Individual
       </div>
 
-      <div
-        class="tab"
-        onclick="changeTab(this, 'equipe')"
-      >
+      <div class="tab" onclick="changeTab(this, 'equipe')">
         Equipes
       </div>
     </div>
@@ -342,12 +334,19 @@ const fileInput = document.getElementById('file');
 const preview = document.getElementById('preview');
 const status = document.getElementById('status');
 const ranking = document.getElementById('ranking');
+
 const analyzeButton = document.getElementById('analyzeButton');
+const saveButton = document.getElementById('saveButton');
+const newAnalysisButton = document.getElementById('newAnalysisButton');
+
 const resultsPanel = document.getElementById('resultsPanel');
 const analysisResults = document.getElementById('analysisResults');
+const saveStatus = document.getElementById('saveStatus');
 
 let currentTab = 'individual';
 let selectedFile = null;
+let analyzedPlayers = [];
+let alreadySaved = false;
 
 fileInput.addEventListener('change', () => {
   const file = fileInput.files[0];
@@ -369,6 +368,11 @@ fileInput.addEventListener('change', () => {
 
   resultsPanel.hidden = true;
   analysisResults.innerHTML = '';
+  saveStatus.textContent = '';
+
+  analyzedPlayers = [];
+  alreadySaved = false;
+  saveButton.disabled = true;
 });
 
 async function compressImage(file) {
@@ -407,9 +411,7 @@ async function compressImage(file) {
       const reader = new FileReader();
 
       reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(
-        new Error('Erro ao ler a imagem.')
-      );
+      reader.onerror = () => reject(new Error('Erro ao ler a imagem.'));
 
       reader.readAsDataURL(blob);
     }, 'image/jpeg', 0.82);
@@ -425,10 +427,10 @@ async function analyzeImage() {
   }
 
   analyzeButton.disabled = true;
-  status.textContent = 'Preparando imagem para a IA...';
+  saveButton.disabled = true;
 
+  status.textContent = 'Preparando imagem para a IA...';
   resultsPanel.hidden = true;
-  analysisResults.innerHTML = '';
 
   try {
     const image = await compressImage(selectedFile);
@@ -453,21 +455,25 @@ async function analyzeImage() {
     }
 
     if (!result.players || result.players.length === 0) {
-      throw new Error('A IA não conseguiu identificar jogadores nessa imagem.');
+      throw new Error(
+        'A IA não conseguiu identificar jogadores nessa imagem.'
+      );
     }
 
-    showAnalysisResults(result.players);
+    analyzedPlayers = result.players;
+    alreadySaved = false;
+
+    showAnalysisResults(analyzedPlayers);
 
     resultsPanel.hidden = false;
+    saveButton.disabled = false;
 
     status.textContent =
-      'Análise concluída! Confira os jogadores identificados abaixo.';
+      'Análise concluída! Confira os jogadores abaixo.';
 
   } catch (error) {
     console.error(error);
-
-    status.textContent =
-      'Erro: ' + error.message;
+    status.textContent = 'Erro: ' + error.message;
 
   } finally {
     analyzeButton.disabled = false;
@@ -484,12 +490,18 @@ function showAnalysisResults(players) {
   const thead = document.createElement('thead');
   const headerRow = document.createElement('tr');
 
-  ['Jogador', 'Kills', 'Mortes', 'Assist.', 'Dano', 'Equipe']
-    .forEach(label => {
-      const th = document.createElement('th');
-      th.textContent = label;
-      headerRow.appendChild(th);
-    });
+  [
+    'Jogador',
+    'Kills',
+    'Mortes',
+    'Assist.',
+    'Dano',
+    'Equipe'
+  ].forEach(label => {
+    const th = document.createElement('th');
+    th.textContent = label;
+    headerRow.appendChild(th);
+  });
 
   thead.appendChild(headerRow);
   table.appendChild(thead);
@@ -534,6 +546,72 @@ function showAnalysisResults(players) {
   analysisResults.appendChild(count);
   analysisResults.appendChild(wrapper);
 }
+
+saveButton.addEventListener('click', savePlayers);
+
+async function savePlayers() {
+  if (!analyzedPlayers.length || alreadySaved) {
+    return;
+  }
+
+  saveButton.disabled = true;
+  saveStatus.textContent = 'Salvando jogadores no ranking...';
+
+  try {
+    const response = await fetch('/api/salvar', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        players: analyzedPlayers
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || 'Não foi possível salvar.');
+    }
+
+    alreadySaved = true;
+
+    saveStatus.textContent =
+      '✅ ' + result.saved + ' jogador(es) salvo(s) com sucesso!';
+
+    saveButton.textContent = '✅ Salvo no ranking';
+
+    refreshRanking();
+
+  } catch (error) {
+    console.error(error);
+
+    saveStatus.textContent =
+      'Erro ao salvar: ' + error.message;
+
+    saveButton.disabled = false;
+  }
+}
+
+newAnalysisButton.addEventListener('click', () => {
+  selectedFile = null;
+  analyzedPlayers = [];
+  alreadySaved = false;
+
+  fileInput.value = '';
+  preview.src = '';
+  preview.style.display = 'none';
+
+  resultsPanel.hidden = true;
+  analysisResults.innerHTML = '';
+
+  status.textContent = 'Envie uma nova imagem para começar.';
+  saveStatus.textContent = '';
+
+  analyzeButton.disabled = true;
+  saveButton.disabled = true;
+  saveButton.textContent = '💾 Salvar no ranking';
+});
 
 async function loadRanking() {
   ranking.innerHTML =
