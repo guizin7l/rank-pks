@@ -435,7 +435,7 @@ async function analyzeImage() {
   try {
     const image = await compressImage(selectedFile);
 
-    status.textContent = 'Enviando imagem para o Gemini...';
+    status.textContent = 'Enviando imagem...';
 
     const response = await fetch('/api/analisar', {
       method: 'POST',
