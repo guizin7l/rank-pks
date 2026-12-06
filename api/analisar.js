@@ -1,7 +1,9 @@
 
 module.exports = async (req, res) => {
   if (req.method !== "POST") {
-    return res.status(405).json({ error: "Use POST." });
+    return res.status(405).json({
+      error: "Use POST."
+    });
   }
 
   try {
@@ -80,7 +82,10 @@ Regras:
         body: JSON.stringify({
           model: "gemini-3.8-flash",
           input: [
-            { type: "text", text: prompt },
+            {
+              type: "text",
+              text: prompt
+            },
             {
               type: "image",
               data: base64,
@@ -91,12 +96,30 @@ Regras:
       }
     );
 
-    const result = await response.json();
+    const responseText = await response.text();
+
+    let result;
+
+    try {
+      result = JSON.parse(responseText);
+    } catch {
+      console.error("Resposta inválida do Gemini:", responseText);
+
+      return res.status(502).json({
+        error: "O Google retornou uma resposta que não é JSON válido."
+      });
+    }
 
     if (!response.ok) {
       console.error("Erro Gemini:", result);
+
+      const googleError =
+        result?.error?.message ||
+        result?.message ||
+        "Erro desconhecido na API do Gemini.";
+
       return res.status(502).json({
-        error: "O Gemini não conseguiu analisar a imagem."
+        error: "Erro do Gemini: " + googleError
       });
     }
 
@@ -108,6 +131,8 @@ Regras:
       .join("\n");
 
     if (!output) {
+      console.error("Resposta sem texto:", result);
+
       return res.status(502).json({
         error: "O Gemini não retornou dados de texto."
       });
@@ -118,10 +143,22 @@ Regras:
       .replace(/```/g, "")
       .trim();
 
-    const data = JSON.parse(cleanOutput);
+    let data;
+
+    try {
+      data = JSON.parse(cleanOutput);
+    } catch (error) {
+      console.error("JSON gerado pelo Gemini:", output);
+
+      return res.status(502).json({
+        error: "O Gemini respondeu, mas os dados vieram em formato inválido."
+      });
+    }
 
     if (!Array.isArray(data.players)) {
-      throw new Error("Formato de resposta inválido.");
+      return res.status(502).json({
+        error: "A resposta do Gemini não contém uma lista válida de jogadores."
+      });
     }
 
     return res.status(200).json(data);
@@ -130,7 +167,7 @@ Regras:
     console.error("Erro na análise:", error);
 
     return res.status(500).json({
-      error: "Não foi possível analisar a imagem."
+      error: "Erro interno: " + error.message
     });
   }
 };
