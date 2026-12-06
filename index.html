@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -263,7 +262,7 @@ footer {
     <img id="preview" alt="Prévia da tabela">
 
     <button id="analyzeButton" disabled>
-      ✨ Analisar imagem com IA
+      ✨ Analisar
     </button>
 
     <div id="status" class="status"></div>
@@ -435,7 +434,7 @@ async function analyzeImage() {
   try {
     const image = await compressImage(selectedFile);
 
-    status.textContent = 'Enviando imagem para o Gemini...';
+    status.textContent = 'Analisando...';
 
     const response = await fetch('/api/analisar', {
       method: 'POST',
@@ -756,165 +755,3 @@ loadRanking();
 
 </body>
 </html>
-module.exports = async (req, res) => {
-  if (req.method !== "POST") {
-    return res.status(405).json({
-      error: "Use POST."
-    });
-  }
-
-  try {
-    const allowedOrigins = [
-      "https://rank-pks.vercel.app"
-    ];
-
-    const origin = req.headers.origin;
-
-    if (!origin || !allowedOrigins.includes(origin)) {
-      return res.status(403).json({
-        error: "Origem não autorizada."
-      });
-    }
-
-    const supabaseUrl =
-      "https://wilzlfmtdfcpzaaokhds.supabase.co";
-
-    const secretKey = process.env.SUPABASE_SECRET_KEY;
-
-    if (!secretKey) {
-      return res.status(500).json({
-        error: "Chave do Supabase não configurada."
-      });
-    }
-
-    const { players } = req.body || {};
-
-    if (!Array.isArray(players) || players.length === 0) {
-      return res.status(400).json({
-        error: "Nenhum jogador enviado."
-      });
-    }
-
-    if (players.length > 50) {
-      return res.status(400).json({
-        error: "Máximo de 50 jogadores por envio."
-      });
-    }
-
-    const fields = [
-      "deaths",
-      "assists",
-      "damage",
-      "matches",
-      "wins",
-      "headshots"
-    ];
-
-    const rows = [];
-
-    for (const player of players) {
-      const name = String(player.player_name || "").trim();
-
-      if (!name || name.length > 80) {
-        return res.status(400).json({
-          error: "Nome de jogador inválido."
-        });
-      }
-
-      const kills = Number(player.kills);
-
-      if (
-        !Number.isInteger(kills) ||
-        kills < 0 ||
-        kills > 10000
-      ) {
-        return res.status(400).json({
-          error: "Quantidade de kills inválida."
-        });
-      }
-
-      const teamName = player.team_name
-        ? String(player.team_name).trim()
-        : null;
-
-      if (teamName && teamName.length > 80) {
-        return res.status(400).json({
-          error: "Nome de equipe muito grande."
-        });
-      }
-
-      const row = {
-        player_name: name,
-        kills,
-        team_name: teamName || null
-      };
-
-      for (const field of fields) {
-        const value = player[field];
-
-        if (
-          value === null ||
-          value === undefined ||
-          value === ""
-        ) {
-          row[field] = null;
-          continue;
-        }
-
-        const number = Number(value);
-
-        if (
-          !Number.isInteger(number) ||
-          number < 0 ||
-          number > 100000000
-        ) {
-          return res.status(400).json({
-            error: "Valor inválido: " + field
-          });
-        }
-
-        row[field] = number;
-      }
-
-      rows.push(row);
-    }
-
-    // Acumular os dados no Supabase
-    const response = await fetch(
-      supabaseUrl + "/rest/v1/rpc/somar_jogadores",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": secretKey
-        },
-        body: JSON.stringify({
-          novos_jogadores: rows
-        })
-      }
-    );
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      console.error("Erro Supabase:", result);
-
-      return res.status(502).json({
-        error: "Não foi possível atualizar o ranking."
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: "Ranking atualizado com sucesso!",
-      saved: result
-    });
-
-  } catch (error) {
-    console.error("Erro ao salvar:", error);
-
-    return res.status(500).json({
-      error: "Erro interno ao atualizar o ranking."
-    });
-  }
-};
