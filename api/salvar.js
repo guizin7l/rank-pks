@@ -7,7 +7,22 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const supabaseUrl = "https://wilzlfmtdfcpzaaokhds.supabase.co";
+    // Verificação básica da origem do site
+    const allowedOrigins = [
+      "https://rank-pks.vercel.app"
+    ];
+
+    const origin = req.headers.origin;
+
+    if (!origin || !allowedOrigins.includes(origin)) {
+      return res.status(403).json({
+        error: "Origem não autorizada."
+      });
+    }
+
+    const supabaseUrl =
+      "https://wilzlfmtdfcpzaaokhds.supabase.co";
+
     const secretKey = process.env.SUPABASE_SECRET_KEY;
 
     if (!secretKey) {
@@ -20,13 +35,13 @@ module.exports = async (req, res) => {
 
     if (!Array.isArray(players) || players.length === 0) {
       return res.status(400).json({
-        error: "Nenhum jogador foi enviado."
+        error: "Nenhum jogador enviado."
       });
     }
 
     if (players.length > 50) {
       return res.status(400).json({
-        error: "Limite de 50 jogadores por envio."
+        error: "Máximo de 50 jogadores por envio."
       });
     }
 
@@ -62,18 +77,30 @@ module.exports = async (req, res) => {
         });
       }
 
+      const teamName = player.team_name
+        ? String(player.team_name).trim()
+        : null;
+
+      if (teamName && teamName.length > 80) {
+        return res.status(400).json({
+          error: "Nome de equipe muito grande."
+        });
+      }
+
       const row = {
         player_name: name,
         kills,
-        team_name: player.team_name
-          ? String(player.team_name).trim().slice(0, 80)
-          : null
+        team_name: teamName || null
       };
 
       for (const field of fields) {
         const value = player[field];
 
-        if (value === null || value === undefined || value === "") {
+        if (
+          value === null ||
+          value === undefined ||
+          value === ""
+        ) {
           row[field] = null;
           continue;
         }
@@ -86,7 +113,7 @@ module.exports = async (req, res) => {
           number > 100000000
         ) {
           return res.status(400).json({
-            error: "Valor inválido no campo " + field
+            error: "Valor inválido: " + field
           });
         }
 
@@ -96,6 +123,7 @@ module.exports = async (req, res) => {
       rows.push(row);
     }
 
+    // Salvar no Supabase
     const response = await fetch(
       supabaseUrl + "/rest/v1/rankings",
       {
@@ -103,7 +131,6 @@ module.exports = async (req, res) => {
         headers: {
           "Content-Type": "application/json",
           "apikey": secretKey,
-          "Authorization": "Bearer " + secretKey,
           "Prefer": "return=representation"
         },
         body: JSON.stringify(rows)
@@ -116,7 +143,7 @@ module.exports = async (req, res) => {
       console.error("Erro Supabase:", result);
 
       return res.status(502).json({
-        error: "O banco de dados não conseguiu salvar os jogadores."
+        error: "Não foi possível salvar os jogadores."
       });
     }
 
