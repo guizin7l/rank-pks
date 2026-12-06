@@ -313,6 +313,19 @@ button:disabled {
   font-weight: bold;
 }
 
+.player-stats {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.player-salas {
+  color: #ffe4a8;
+  font-weight: bold;
+}
+
 .result-table {
   width: 100%;
   border-collapse: collapse;
@@ -538,6 +551,33 @@ const saveStatus = document.getElementById('saveStatus');
 let selectedFile = null;
 let analyzedPlayers = [];
 let alreadySaved = false;
+let currentMatchId = null;
+
+// Gera um ID estável a partir do arquivo.
+// Se a mesma imagem for analisada novamente, ela terá o mesmo ID.
+async function createMatchId(file) {
+  const fileBuffer = await file.arrayBuffer();
+  const hashBuffer = await crypto.subtle.digest('SHA-256', fileBuffer);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  const hex = hashArray
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 32);
+
+  const chars = hex.split('');
+  chars[12] = '5';
+  chars[16] = ((parseInt(chars[16], 16) & 0x3) | 0x8).toString(16);
+
+  const uuid = chars.join('');
+
+  return [
+    uuid.slice(0, 8),
+    uuid.slice(8, 12),
+    uuid.slice(12, 16),
+    uuid.slice(16, 20),
+    uuid.slice(20, 32)
+  ].join('-');
+}
 
 fileInput.addEventListener('change', () => {
   const file = fileInput.files[0];
@@ -563,6 +603,7 @@ fileInput.addEventListener('change', () => {
 
   analyzedPlayers = [];
   alreadySaved = false;
+  currentMatchId = null;
   saveButton.disabled = true;
 });
 
@@ -653,6 +694,7 @@ async function analyzeImage() {
 
     analyzedPlayers = result.players;
     alreadySaved = false;
+    currentMatchId = await createMatchId(selectedFile);
 
     showAnalysisResults(analyzedPlayers);
 
@@ -745,6 +787,11 @@ async function savePlayers() {
     return;
   }
 
+  if (!currentMatchId) {
+    saveStatus.textContent = 'ID da partida não encontrado. Faça a análise novamente.';
+    return;
+  }
+
   saveButton.disabled = true;
   saveStatus.textContent = 'Salvando jogadores no ranking...';
 
@@ -755,7 +802,8 @@ async function savePlayers() {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        players: analyzedPlayers
+        players: analyzedPlayers,
+        match_id: currentMatchId
       })
     });
 
@@ -767,8 +815,11 @@ async function savePlayers() {
 
     alreadySaved = true;
 
-    saveStatus.textContent =
-      '✅ ' + result.saved + ' jogador(es) salvo(s) com sucesso!';
+    const counted = result.saved?.players_counted ?? 0;
+
+    saveStatus.textContent = counted > 0
+      ? '✅ Partida registrada! ' + counted + ' jogador(es) contabilizado(s).'
+      : 'ℹ️ Essa partida já havia sido contabilizada. Nenhuma pontuação foi duplicada.';
 
     saveButton.textContent = '✅ Salvo no ranking';
 
@@ -788,6 +839,7 @@ newAnalysisButton.addEventListener('click', () => {
   selectedFile = null;
   analyzedPlayers = [];
   alreadySaved = false;
+  currentMatchId = null;
 
   fileInput.value = '';
   preview.src = '';
@@ -841,12 +893,22 @@ async function loadRanking() {
     name.textContent =
       `${index + 1}º - ${player.player_name || 'Jogador sem nome'}`;
 
+    const stats = document.createElement('div');
+    stats.className = 'player-stats';
+
     const kills = document.createElement('span');
     kills.className = 'player-kills';
     kills.textContent = `${player.kills ?? 0} kills`;
 
+    const salas = document.createElement('span');
+    salas.className = 'player-salas';
+    salas.textContent = `${player.matches ?? 0} salas`;
+
+    stats.appendChild(kills);
+    stats.appendChild(salas);
+
     card.appendChild(name);
-    card.appendChild(kills);
+    card.appendChild(stats);
     list.appendChild(card);
   });
 
