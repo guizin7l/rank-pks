@@ -48,9 +48,13 @@ h1 {
   margin-bottom: 12px;
 }
 
+h2 {
+  margin-bottom: 12px;
+}
+
 .subtitle {
   color: #9297a5;
-  margin-bottom: 35px;
+  margin-bottom: 25px;
 }
 
 .panel {
@@ -99,6 +103,19 @@ button:hover {
   background: #7e22ce;
 }
 
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.secondary-button {
+  background: #292e3c;
+}
+
+.secondary-button:hover {
+  background: #383f50;
+}
+
 .tabs {
   display: flex;
   gap: 12px;
@@ -125,8 +142,9 @@ button:hover {
 }
 
 .status {
-  color: #a855f7;
+  color: #c084fc;
   margin-top: 15px;
+  line-height: 1.5;
 }
 
 .ranking-list {
@@ -161,6 +179,28 @@ button:hover {
   padding: 15px 0;
 }
 
+.result-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 15px;
+  font-size: 14px;
+}
+
+.result-table th,
+.result-table td {
+  padding: 12px 8px;
+  text-align: left;
+  border-bottom: 1px solid #292e3c;
+}
+
+.result-table th {
+  color: #c084fc;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+}
+
 footer {
   text-align: center;
   color: #666;
@@ -170,6 +210,10 @@ footer {
 @media (max-width: 600px) {
   header {
     padding: 18px 5%;
+  }
+
+  header div:last-child {
+    font-size: 11px;
   }
 
   main {
@@ -182,6 +226,10 @@ footer {
 
   .panel {
     padding: 18px;
+  }
+
+  .result-table {
+    font-size: 12px;
   }
 }
 </style>
@@ -205,23 +253,42 @@ footer {
     <h2>Enviar tabela</h2>
 
     <p class="subtitle">
-      Envie uma imagem da tabela da partida.
+      Envie uma imagem da tabela da partida para a inteligência artificial analisar.
     </p>
 
     <label class="upload" for="file">
       <h2>📁 Enviar imagem</h2>
-      <p>PNG, JPG ou JPEG</p>
+      <p>PNG, JPG, JPEG ou WEBP</p>
+
       <input
         id="file"
         type="file"
-        accept="image/png,image/jpeg"
+        accept="image/png,image/jpeg,image/webp"
         hidden
       >
     </label>
 
     <img id="preview" alt="Prévia da tabela">
 
+    <button id="analyzeButton" disabled>
+      ✨ Analisar imagem com IA
+    </button>
+
     <div id="status" class="status"></div>
+  </section>
+
+  <section class="panel" id="resultsPanel" hidden>
+    <h2>Jogadores identificados</h2>
+
+    <p class="subtitle">
+      Confira os dados que a IA conseguiu identificar.
+    </p>
+
+    <div id="analysisResults"></div>
+
+    <p class="status">
+      Estes dados ainda não foram salvos no ranking.
+    </p>
   </section>
 
   <section class="panel">
@@ -275,25 +342,198 @@ const fileInput = document.getElementById('file');
 const preview = document.getElementById('preview');
 const status = document.getElementById('status');
 const ranking = document.getElementById('ranking');
+const analyzeButton = document.getElementById('analyzeButton');
+const resultsPanel = document.getElementById('resultsPanel');
+const analysisResults = document.getElementById('analysisResults');
 
 let currentTab = 'individual';
+let selectedFile = null;
 
 fileInput.addEventListener('change', () => {
   const file = fileInput.files[0];
 
   if (!file) return;
 
-  if (!file.type.startsWith('image/')) {
-    status.textContent = 'Selecione uma imagem válida.';
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    status.textContent = 'Selecione uma imagem PNG, JPG ou WEBP.';
     return;
   }
+
+  selectedFile = file;
 
   preview.src = URL.createObjectURL(file);
   preview.style.display = 'block';
 
-  status.textContent =
-    'Imagem carregada! A análise por IA será integrada em breve.';
+  analyzeButton.disabled = false;
+  status.textContent = 'Imagem carregada! Clique para iniciar a análise.';
+
+  resultsPanel.hidden = true;
+  analysisResults.innerHTML = '';
 });
+
+async function compressImage(file) {
+  const bitmap = await createImageBitmap(file);
+
+  const maxSize = 1600;
+  const scale = Math.min(
+    1,
+    maxSize / Math.max(bitmap.width, bitmap.height)
+  );
+
+  const canvas = document.createElement('canvas');
+
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+
+  const context = canvas.getContext('2d');
+
+  context.drawImage(
+    bitmap,
+    0,
+    0,
+    canvas.width,
+    canvas.height
+  );
+
+  bitmap.close();
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => {
+      if (!blob) {
+        reject(new Error('Não foi possível preparar a imagem.'));
+        return;
+      }
+
+      const reader = new FileReader();
+
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(
+        new Error('Erro ao ler a imagem.')
+      );
+
+      reader.readAsDataURL(blob);
+    }, 'image/jpeg', 0.82);
+  });
+}
+
+analyzeButton.addEventListener('click', analyzeImage);
+
+async function analyzeImage() {
+  if (!selectedFile) {
+    status.textContent = 'Primeiro selecione uma imagem.';
+    return;
+  }
+
+  analyzeButton.disabled = true;
+  status.textContent = 'Preparando imagem para a IA...';
+
+  resultsPanel.hidden = true;
+  analysisResults.innerHTML = '';
+
+  try {
+    const image = await compressImage(selectedFile);
+
+    status.textContent = 'Enviando imagem para o Gemini...';
+
+    const response = await fetch('/api/analisar', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        image: image,
+        mimeType: 'image/jpeg'
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || 'Erro ao analisar a imagem.');
+    }
+
+    if (!result.players || result.players.length === 0) {
+      throw new Error('A IA não conseguiu identificar jogadores nessa imagem.');
+    }
+
+    showAnalysisResults(result.players);
+
+    resultsPanel.hidden = false;
+
+    status.textContent =
+      'Análise concluída! Confira os jogadores identificados abaixo.';
+
+  } catch (error) {
+    console.error(error);
+
+    status.textContent =
+      'Erro: ' + error.message;
+
+  } finally {
+    analyzeButton.disabled = false;
+  }
+}
+
+function showAnalysisResults(players) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'table-wrapper';
+
+  const table = document.createElement('table');
+  table.className = 'result-table';
+
+  const thead = document.createElement('thead');
+  const headerRow = document.createElement('tr');
+
+  ['Jogador', 'Kills', 'Mortes', 'Assist.', 'Dano', 'Equipe']
+    .forEach(label => {
+      const th = document.createElement('th');
+      th.textContent = label;
+      headerRow.appendChild(th);
+    });
+
+  thead.appendChild(headerRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+
+  players.forEach(player => {
+    const row = document.createElement('tr');
+
+    const values = [
+      player.player_name,
+      player.kills,
+      player.deaths,
+      player.assists,
+      player.damage,
+      player.team_name
+    ];
+
+    values.forEach(value => {
+      const cell = document.createElement('td');
+
+      cell.textContent =
+        value === null || value === undefined || value === ''
+          ? '—'
+          : String(value);
+
+      row.appendChild(cell);
+    });
+
+    tbody.appendChild(row);
+  });
+
+  table.appendChild(tbody);
+  wrapper.appendChild(table);
+
+  const count = document.createElement('p');
+  count.className = 'status';
+  count.textContent =
+    players.length + ' jogador(es) identificado(s).';
+
+  analysisResults.innerHTML = '';
+  analysisResults.appendChild(count);
+  analysisResults.appendChild(wrapper);
+}
 
 async function loadRanking() {
   ranking.innerHTML =
