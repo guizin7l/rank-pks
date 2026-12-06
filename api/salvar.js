@@ -30,7 +30,16 @@ module.exports = async (req, res) => {
       });
     }
 
-    const { players } = req.body || {};
+    const { players, match_id } = req.body || {};
+
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    if (!match_id || !uuidRegex.test(match_id)) {
+      return res.status(400).json({
+        error: "ID da partida inválido."
+      });
+    }
 
     if (!Array.isArray(players) || players.length === 0) {
       return res.status(400).json({
@@ -48,7 +57,6 @@ module.exports = async (req, res) => {
       "deaths",
       "assists",
       "damage",
-      "matches",
       "wins",
       "headshots"
     ];
@@ -100,7 +108,7 @@ module.exports = async (req, res) => {
           value === undefined ||
           value === ""
         ) {
-          row[field] = null;
+          row[field] = 0;
           continue;
         }
 
@@ -122,16 +130,17 @@ module.exports = async (req, res) => {
       rows.push(row);
     }
 
-    // Acumular os dados no Supabase
     const response = await fetch(
-      supabaseUrl + "/rest/v1/rpc/somar_jogadores",
+      supabaseUrl + "/rest/v1/rpc/registrar_partida",
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "apikey": secretKey
+          "apikey": secretKey,
+          "Authorization": "Bearer " + secretKey
         },
         body: JSON.stringify({
+          p_match_id: match_id,
           novos_jogadores: rows
         })
       }
@@ -149,7 +158,7 @@ module.exports = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Ranking atualizado com sucesso!",
+      message: "Partida registrada com sucesso!",
       saved: result
     });
 
