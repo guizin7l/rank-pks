@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FF RANK AI</title>
+
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -40,6 +41,7 @@ h1 { font-size: 36px; margin-bottom: 12px; }
 }
 
 .upload {
+  display: block;
   border: 2px dashed #48405f;
   border-radius: 12px;
   padding: 45px 15px;
@@ -65,7 +67,7 @@ button {
 
 button:hover { background: #7e22ce; }
 
-.tabs { display: flex; gap: 12px; margin-bottom: 20px; }
+.tabs { display: flex; gap: 12px; margin: 20px 0; }
 
 .tab {
   background: #202431;
@@ -85,9 +87,41 @@ button:hover { background: #7e22ce; }
 }
 
 .status { color: #a855f7; margin-top: 15px; }
+
+.ranking-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.player {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: #1b1f2b;
+  border: 1px solid #292e3c;
+  border-radius: 10px;
+}
+
+.player-name { font-weight: bold; }
+.player-kills { color: #c084fc; font-weight: bold; }
+
+.empty { color: #9297a5; padding: 15px 0; }
+
 footer { text-align: center; color: #666; padding: 30px; }
+
+@media (max-width: 600px) {
+  header { padding: 18px 5%; }
+  main { margin: 25px auto; }
+  h1 { font-size: 28px; }
+  .panel { padding: 18px; }
+}
 </style>
 </head>
+
 <body>
 
 <header>
@@ -108,17 +142,16 @@ footer { text-align: center; color: #666; padding: 30px; }
     <label class="upload" for="file">
       <h2>📁 Enviar imagem</h2>
       <p>PNG, JPG ou JPEG</p>
-      <input id="file" type="file" accept="image/png,image/jpeg"
-        hidden>
+      <input id="file" type="file" accept="image/png,image/jpeg" hidden>
     </label>
 
     <img id="preview" alt="Prévia da tabela">
-
     <div id="status" class="status"></div>
   </section>
 
   <section class="panel">
     <h2>Rankings</h2>
+
     <div class="tabs">
       <div class="tab active" onclick="changeTab(this,'individual')">
         Individual
@@ -129,17 +162,35 @@ footer { text-align: center; color: #666; padding: 30px; }
     </div>
 
     <div id="ranking">
-      <p>Seu ranking aparecerá aqui após a análise da tabela.</p>
+      <p class="empty">Carregando ranking...</p>
     </div>
+
+    <button id="refreshButton" onclick="loadRanking()">
+      Atualizar ranking
+    </button>
   </section>
 </main>
 
 <footer>FF RANK AI • Projeto em desenvolvimento</footer>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <script>
+const SUPABASE_URL = 'https://wilzlfmtdfcpzaaokhds.supabase.co';
+
+const SUPABASE_KEY = 'sb_publishable_4Goy4dki1Mq3X5X-Lr6wDA_hPuftb3T';
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
 const fileInput = document.getElementById('file');
 const preview = document.getElementById('preview');
 const status = document.getElementById('status');
+const ranking = document.getElementById('ranking');
+
+let currentTab = 'individual';
 
 fileInput.addEventListener('change', () => {
   const file = fileInput.files[0];
@@ -153,21 +204,80 @@ fileInput.addEventListener('change', () => {
 
   preview.src = URL.createObjectURL(file);
   preview.style.display = 'block';
-  status.textContent = 'Imagem carregada! A análise por IA será integrada em breve.';
+
+  status.textContent =
+    'Imagem carregada! A análise por IA será integrada em breve.';
 });
 
+async function loadRanking() {
+  if (currentTab !== 'individual') return;
+
+  ranking.innerHTML =
+    '<p class="empty">Carregando jogadores...</p>';
+
+  const { data, error } = await supabaseClient
+    .from('rankings')
+    .select('id, player_name, kills, deaths, assists, damage, matches, wins, headshots')
+    .order('kills', { ascending: false });
+
+  if (error) {
+    console.error('Erro ao carregar ranking:', error);
+
+    ranking.innerHTML =
+      '<p class="empty">Não foi possível carregar o ranking. Verifique a conexão e as permissões do Supabase.</p>';
+
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    ranking.innerHTML =
+      '<p class="empty">Nenhum jogador cadastrado ainda.</p>';
+
+    return;
+  }
+
+  const list = document.createElement('div');
+  list.className = 'ranking-list';
+
+  data.forEach((player, index) => {
+    const card = document.createElement('div');
+    card.className = 'player';
+
+    const name = document.createElement('span');
+    name.className = 'player-name';
+    name.textContent =
+      `${index + 1}º - ${player.player_name || 'Jogador sem nome'}`;
+
+    const kills = document.createElement('span');
+    kills.className = 'player-kills';
+    kills.textContent = `${player.kills ?? 0} kills`;
+
+    card.appendChild(name);
+    card.appendChild(kills);
+    list.appendChild(card);
+  });
+
+  ranking.innerHTML = '';
+  ranking.appendChild(list);
+}
+
 function changeTab(element, type) {
-  document.querySelectorAll('.tab').forEach(tab =>
-    tab.classList.remove('active')
-  );
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.classList.remove('active');
+  });
 
   element.classList.add('active');
+  currentTab = type;
 
-  document.getElementById('ranking').innerHTML =
-    type === 'individual'
-    ? '<p>O ranking individual aparecerá aqui.</p>'
-    : '<p>O ranking por equipes aparecerá aqui.</p>';
+  if (type === 'individual') {
+    loadRanking();
+  } else {
+    ranking.innerHTML =
+      '<p class="empty">O ranking por equipes será ativado na próxima etapa.</p>';
+  }
 }
+
+loadRanking();
 </script>
 
 </body>
