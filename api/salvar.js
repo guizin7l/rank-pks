@@ -7,7 +7,6 @@ module.exports = async (req, res) => {
   }
 
   try {
-    // Verificação básica da origem do site
     const allowedOrigins = [
       "https://rank-pks.vercel.app"
     ];
@@ -123,17 +122,18 @@ module.exports = async (req, res) => {
       rows.push(row);
     }
 
-    // Salvar no Supabase
+    // Acumular os dados no Supabase
     const response = await fetch(
-      supabaseUrl + "/rest/v1/rankings",
+      supabaseUrl + "/rest/v1/rpc/somar_jogadores",
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "apikey": secretKey,
-          "Prefer": "return=representation"
+          "apikey": secretKey
         },
-        body: JSON.stringify(rows)
+        body: JSON.stringify({
+          novos_jogadores: rows
+        })
       }
     );
 
@@ -143,21 +143,21 @@ module.exports = async (req, res) => {
       console.error("Erro Supabase:", result);
 
       return res.status(502).json({
-        error: "Não foi possível salvar os jogadores."
+        error: "Não foi possível atualizar o ranking."
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: "Jogadores salvos com sucesso!",
-      saved: result.length
+      message: "Ranking atualizado com sucesso!",
+      saved: result
     });
 
   } catch (error) {
     console.error("Erro ao salvar:", error);
 
     return res.status(500).json({
-      error: "Erro interno ao salvar os jogadores."
+      error: "Erro interno ao atualizar o ranking."
     });
   }
 };
