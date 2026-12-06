@@ -6,6 +6,8 @@ module.exports = async (req, res) => {
     });
   }
 
+  const startTime = Date.now();
+
   try {
     const apiKey = process.env.GEMINI_API_KEY;
 
@@ -29,7 +31,10 @@ module.exports = async (req, res) => {
       });
     }
 
-    const base64 = image.replace(/^data:image\/\w+;base64,/, "");
+    const base64 = image.replace(
+      /^data:image\/\w+;base64,/,
+      ""
+    );
 
     if (base64.length > 3500000) {
       return res.status(413).json({
@@ -40,9 +45,12 @@ module.exports = async (req, res) => {
     const prompt = `
 Analise esta imagem de uma tabela de resultados de Free Fire.
 
-Identifique TODOS os jogadores visíveis e extraia seus dados.
+Extraia TODOS os jogadores que conseguir identificar.
 
-Retorne SOMENTE JSON válido neste formato:
+Não invente informações.
+Se um dado não estiver visível, use null.
+
+Responda SOMENTE com JSON válido neste formato:
 
 {
   "players": [
@@ -61,45 +69,64 @@ Retorne SOMENTE JSON válido neste formato:
 }
 
 REGRAS:
-- Não invente informações.
-- Use null quando um dado não estiver visível.
-- Preserve exatamente os nomes dos jogadores.
+- Cada jogador deve aparecer apenas uma vez.
 - Kills deve ser um número inteiro.
 - Não confunda posição com quantidade de kills.
-- Não repita jogadores.
+- Preserve exatamente os nomes visíveis.
 - Não invente nomes ilegíveis.
+- Use null para informações não visíveis.
+- Não ignore jogadores visíveis.
 - Se não identificar jogadores, retorne players vazio.
 `;
 
-    const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/interactions",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey
-        },
-        body: JSON.stringify({
-          model: "gemini-3.8-flash",
+    const controller = new AbortController();
 
-          generation_config: {
-            thinking_level: "low"
+    const timeout = setTimeout(() => {
+      controller.abort();
+    }, 90000);
+
+    let response;
+
+    try {
+      response = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
+        {
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey
           },
 
-          input: [
-            {
-              type: "text",
-              text: prompt
+          signal: controller.signal,
+
+          body: JSON.stringify({
+            model: "gemini-3.5-flash-lite",
+
+            store: false,
+
+            generation_config: {
+              thinking_level: "minimal",
+              max_output_tokens: 4096
             },
-            {
-              type: "image",
-              data: base64,
-              mime_type: mimeType
-            }
-          ]
-        })
-      }
-    );
+
+            input: [
+              {
+                type: "text",
+                text: prompt
+              },
+              {
+                type: "image",
+                data: base64,
+                mime_type: mimeType
+              }
+            ]
+          })
+        }
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
 
     const responseText = await response.text();
 
@@ -108,7 +135,7 @@ REGRAS:
     try {
       result = JSON.parse(responseText);
     } catch {
-      console.error("Resposta inválida do Gemini:", responseText);
+      console.error("Resposta inválida:", responseText);
 
       return res.status(502).json({
         error: "O Google retornou uma resposta inválida."
@@ -118,13 +145,14 @@ REGRAS:
     if (!response.ok) {
       console.error("Erro Gemini:", result);
 
-      const googleError =
-        result?.error?.message ||
-        result?.message ||
-        "Erro desconhecido na API do Gemini.";
-
       return res.status(502).json({
-        error: "Erro do Gemini: " + googleError
+        error:
+          "Erro do Gemini: " +
+          (
+            result?.error?.message ||
+            result?.message ||
+            "Erro desconhecido."
+          )
       });
     }
 
@@ -153,7 +181,7 @@ REGRAS:
     try {
       data = JSON.parse(cleanOutput);
     } catch {
-      console.error("JSON gerado pelo Gemini:", output);
+      console.error("JSON inválido:", output);
 
       return res.status(502).json({
         error: "O Gemini respondeu em formato inválido."
@@ -162,14 +190,26 @@ REGRAS:
 
     if (!Array.isArray(data.players)) {
       return res.status(502).json({
-        error: "A resposta não contém uma lista válida de jogadores."
+        error: "Lista de jogadores inválida."
       });
     }
+
+    console.log(
+      "Análise concluída em:",
+      ((Date.now() - startTime) / 1000).toFixed(2),
+      "segundos"
+    );
 
     return res.status(200).json(data);
 
   } catch (error) {
     console.error("Erro na análise:", error);
+
+    if (error.name === "AbortError") {
+      return res.status(504).json({
+        error: "A análise demorou demais. Tente novamente."
+      });
+    }
 
     return res.status(500).json({
       error: "Erro interno: " + error.message
