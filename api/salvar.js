@@ -84,6 +84,17 @@ module.exports = async (req, res) => {
         });
       }
 
+      const guildName =
+        typeof player.guild_name === "string"
+          ? player.guild_name.trim()
+          : null;
+
+      if (guildName && guildName.length > 80) {
+        return res.status(400).json({
+          error: "Nome de guilda muito grande."
+        });
+      }
+
       const teamName = player.team_name
         ? String(player.team_name).trim()
         : null;
@@ -96,6 +107,7 @@ module.exports = async (req, res) => {
 
       const row = {
         player_name: name,
+        guild_name: guildName || null,
         kills,
         team_name: teamName || null
       };
