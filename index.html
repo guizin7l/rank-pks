@@ -326,6 +326,90 @@ button:disabled {
   font-weight: bold;
 }
 
+/* Destaques do pódio */
+.player.podium-first {
+  border-color: rgba(255, 215, 90, .78);
+  background: linear-gradient(110deg, rgba(176, 133, 25, .30), rgba(91, 63, 17, .42));
+  box-shadow: inset 0 0 22px rgba(255, 211, 77, .09), 0 0 18px rgba(255, 205, 65, .10);
+}
+
+.player.podium-second {
+  border-color: rgba(220, 225, 235, .72);
+  background: linear-gradient(110deg, rgba(145, 153, 169, .27), rgba(70, 77, 91, .42));
+  box-shadow: inset 0 0 22px rgba(225, 231, 242, .07);
+}
+
+.player.podium-third {
+  border-color: rgba(205, 133, 83, .76);
+  background: linear-gradient(110deg, rgba(153, 83, 43, .30), rgba(83, 43, 30, .43));
+  box-shadow: inset 0 0 22px rgba(220, 139, 86, .08);
+}
+
+.player-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.player-name {
+  overflow-wrap: anywhere;
+}
+
+.player-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.player-action-button {
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.player-edit-button {
+  color: #fff4c7;
+  background: rgba(170, 126, 35, .45);
+  border: 1px solid rgba(255, 218, 112, .48);
+  box-shadow: none;
+}
+
+.player-delete-button {
+  color: #fff;
+  background: rgba(165, 39, 78, .55);
+  border: 1px solid rgba(255, 151, 184, .45);
+  box-shadow: none;
+}
+
+.player-action-button:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.18);
+}
+
+@media (max-width: 600px) {
+  .player {
+    flex-wrap: wrap;
+  }
+
+  .player-stats {
+    justify-content: flex-start;
+    flex: 1;
+  }
+
+  .player-actions {
+    margin-left: auto;
+  }
+}
+
 .result-table {
   width: 100%;
   border-collapse: collapse;
@@ -869,10 +953,26 @@ async function loadRanking() {
     const card = document.createElement('div');
     card.className = 'player';
 
+    let medal = '';
+
+    if (index === 0) {
+      card.classList.add('podium-first');
+      medal = '🥇 ';
+    } else if (index === 1) {
+      card.classList.add('podium-second');
+      medal = '🥈 ';
+    } else if (index === 2) {
+      card.classList.add('podium-third');
+      medal = '🥉 ';
+    }
+
+    const main = document.createElement('div');
+    main.className = 'player-main';
+
     const name = document.createElement('span');
     name.className = 'player-name';
     name.textContent =
-      `${index + 1}º - ${player.player_name || 'Jogador sem nome'}`;
+      `${medal}${index + 1}º - ${player.player_name || 'Jogador sem nome'}`;
 
     const stats = document.createElement('div');
     stats.className = 'player-stats';
@@ -888,13 +988,152 @@ async function loadRanking() {
     stats.appendChild(kills);
     stats.appendChild(salas);
 
-    card.appendChild(name);
-    card.appendChild(stats);
+    main.appendChild(name);
+    main.appendChild(stats);
+
+    const actions = document.createElement('div');
+    actions.className = 'player-actions';
+
+    const editButton = document.createElement('button');
+    editButton.type = 'button';
+    editButton.className = 'player-action-button player-edit-button';
+    editButton.title = 'Editar kills e salas';
+    editButton.setAttribute('aria-label', 'Editar ' + (player.player_name || 'jogador'));
+    editButton.textContent = '✏️';
+    editButton.addEventListener('click', () => editPlayer(player, editButton));
+
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.className = 'player-action-button player-delete-button';
+    deleteButton.title = 'Excluir jogador';
+    deleteButton.setAttribute('aria-label', 'Excluir ' + (player.player_name || 'jogador'));
+    deleteButton.textContent = '✕';
+    deleteButton.addEventListener('click', () => deletePlayer(player, deleteButton));
+
+    actions.appendChild(editButton);
+    actions.appendChild(deleteButton);
+
+    card.appendChild(main);
+    card.appendChild(actions);
     list.appendChild(card);
   });
 
   ranking.innerHTML = '';
   ranking.appendChild(list);
+}
+
+async function editPlayer(player, button) {
+  const currentKills = Number(player.kills ?? 0);
+  const currentMatches = Number(player.matches ?? 0);
+
+  const newKillsText = window.prompt(
+    `Editar kills de ${player.player_name}:`,
+    String(currentKills)
+  );
+
+  if (newKillsText === null) return;
+
+  const newKills = Number(newKillsText.trim());
+
+  if (
+    newKillsText.trim() === '' ||
+    !Number.isSafeInteger(newKills) ||
+    newKills < 0 ||
+    newKills > 100000000
+  ) {
+    alert('Informe uma quantidade válida de kills (número inteiro igual ou maior que zero).');
+    return;
+  }
+
+  const newMatchesText = window.prompt(
+    `Editar quantidade de salas de ${player.player_name}:`,
+    String(currentMatches)
+  );
+
+  if (newMatchesText === null) return;
+
+  const newMatches = Number(newMatchesText.trim());
+
+  if (
+    newMatchesText.trim() === '' ||
+    !Number.isSafeInteger(newMatches) ||
+    newMatches < 0 ||
+    newMatches > 100000000
+  ) {
+    alert('Informe uma quantidade válida de salas (número inteiro igual ou maior que zero).');
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = '...';
+
+  try {
+    const response = await fetch('/api/editar-jogador', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        id: player.id,
+        kills: newKills,
+        matches: newMatches
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || 'Não foi possível editar o jogador.');
+    }
+
+    alert('Jogador atualizado com sucesso!');
+    await loadRanking();
+
+  } catch (error) {
+    console.error('Erro ao editar jogador:', error);
+    alert('Erro ao editar jogador: ' + error.message);
+    button.disabled = false;
+    button.textContent = '✏️';
+  }
+}
+
+async function deletePlayer(player, button) {
+  const confirmed = window.confirm(
+    `Tem certeza que deseja excluir ${player.player_name}?\n\n` +
+    'Isso removerá o jogador do ranking e apagará o histórico de participações associado a ele. Essa ação não poderá ser desfeita.'
+  );
+
+  if (!confirmed) return;
+
+  button.disabled = true;
+  button.textContent = '...';
+
+  try {
+    const response = await fetch('/api/excluir-jogador', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        id: player.id
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || 'Não foi possível excluir o jogador.');
+    }
+
+    alert('Jogador excluído do ranking com sucesso!');
+    await loadRanking();
+
+  } catch (error) {
+    console.error('Erro ao excluir jogador:', error);
+    alert('Erro ao excluir jogador: ' + error.message);
+    button.disabled = false;
+    button.textContent = '✕';
+  }
 }
 
 function refreshRanking() {
