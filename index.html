@@ -556,8 +556,27 @@ let currentMatchId = null;
 // Gera um ID estável a partir do arquivo.
 // Se a mesma imagem for analisada novamente, ela terá o mesmo ID.
 async function createMatchId(file) {
-  // Cada nova análise recebe um ID único, mesmo se a imagem for igual.
-  return crypto.randomUUID();
+  const fileBuffer = await file.arrayBuffer();
+  const hashBuffer = await crypto.subtle.digest('SHA-256', fileBuffer);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  const hex = hashArray
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 32);
+
+  const chars = hex.split('');
+  chars[12] = '5';
+  chars[16] = ((parseInt(chars[16], 16) & 0x3) | 0x8).toString(16);
+
+  const uuid = chars.join('');
+
+  return [
+    uuid.slice(0, 8),
+    uuid.slice(8, 12),
+    uuid.slice(12, 16),
+    uuid.slice(16, 20),
+    uuid.slice(20, 32)
+  ].join('-');
 }
 
 fileInput.addEventListener('change', () => {
@@ -710,8 +729,7 @@ function showAnalysisResults(players) {
     'Kills',
     'Mortes',
     'Assist.',
-    'Dano',
-    'Equipe'
+    'Dano'
   ].forEach(label => {
     const th = document.createElement('th');
     th.textContent = label;
@@ -731,8 +749,7 @@ function showAnalysisResults(players) {
       player.kills,
       player.deaths,
       player.assists,
-      player.damage,
-      player.team_name
+      player.damage
     ];
 
     values.forEach(value => {
