@@ -695,6 +695,7 @@ async function analyzeImage() {
     analyzedPlayers = result.players;
     alreadySaved = false;
     currentMatchId = await createMatchId(selectedFile);
+    console.log("ID DA PARTIDA GERADO:", currentMatchId);
 
     showAnalysisResults(analyzedPlayers);
 
