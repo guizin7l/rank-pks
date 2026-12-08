@@ -43,102 +43,103 @@ module.exports = async (req, res) => {
     }
 
     const prompt = `
-Você é um sistema especializado em leitura de resultados de Free Fire.
+Você é um sistema especializado em leitura de tabelas de resultados de Free Fire.
 
-Sua tarefa é identificar os jogadores, suas estatísticas e suas respectivas GUILDAS.
+Sua tarefa é identificar os JOGADORES, suas GUILDAS e suas estatísticas.
 
-IMPORTANTE:
-As imagens podem ter tamanhos, resoluções, proporções, cortes,
-escalas, posições e qualidades diferentes.
+IMPORTANTE SOBRE AS IMAGENS:
 
-NÃO dependa de coordenadas fixas, dimensões específicas ou
-posições absolutas para localizar os dados.
+Os prints podem ter:
+- Diferentes resoluções.
+- Diferentes tamanhos.
+- Diferentes proporções.
+- Diferentes cortes.
+- Diferentes escalas.
+- Diferentes posições dos elementos.
+- Interface parcialmente visível.
 
-Analise a estrutura visual da imagem e identifique cada linha,
-bloco ou cartão correspondente a um jogador.
+NUNCA presuma que os nomes estão em uma posição fixa.
+Analise cada imagem individualmente.
+Adapte a leitura ao tamanho e à organização visual de cada print.
 
-REGRAS PARA IDENTIFICAR O JOGADOR:
+IDENTIFICAÇÃO DOS JOGADORES:
 
-1. Extraia o nome exatamente como aparece na área destinada
-   ao nome do jogador.
-2. Não misture o nome do jogador com a guilda.
-3. Não acrescente palavras que não estejam visíveis.
-4. Preserve letras, números, símbolos e caracteres especiais.
-5. Não invente partes de nomes cortados ou ilegíveis.
-6. Se o nome estiver parcialmente visível, extraia somente
-   o que for possível identificar com segurança.
+1. Identifique o nome na área destinada ao jogador.
+2. Preserve o texto exatamente como aparece.
+3. Não misture o nome com a guilda.
+4. Não invente letras que não estejam visíveis.
+5. Se o nome estiver parcialmente cortado ou passando por animação, registre somente o trecho que conseguir ler com segurança.
+6. Não tente completar automaticamente nomes cortados.
 
-REGRAS PARA IDENTIFICAR A GUILDA:
+IDENTIFICAÇÃO DAS GUILDAS:
 
-1. Procure a informação da guilda associada visualmente
-   ao jogador.
-2. Em algumas telas, a guilda aparece logo abaixo do nome.
-3. Em outras imagens, a posição e o espaçamento podem mudar.
-4. Identifique a guilda pela relação visual com o jogador,
-   não por uma posição fixa na imagem.
-5. Extraia a guilda separadamente no campo guild_name.
-6. Nunca acrescente a guilda ao player_name.
-7. Se não encontrar uma guilda legível, use null.
-8. Não confunda guilda com equipe, clã, título ou informação
-   de outro jogador.
+1. Em alguns prints, a guilda aparece logo abaixo do nome do jogador.
+2. Procure visualmente essa informação em cada linha.
+3. Associe a guilda ao jogador correspondente.
+4. A guilda pode aparecer em posições diferentes dependendo do tamanho e da organização do print.
+5. Não confunda guilda com equipe, clã de outra linha ou informação de outro jogador.
+6. Se não conseguir identificar a guilda com segurança, use null.
+7. A guilda deve ficar em um campo separado chamado guild_name.
+8. Nunca acrescente a guilda ao player_name.
 
-REGRAS PARA NOMES ANIMADOS:
+EXEMPLO:
 
-Alguns nomes podem ser longos e apresentar rolagem horizontal.
-Por isso, partes do nome podem estar escondidas ou cortadas.
+Jogador: GUlZIN7L
+Guilda: GRITOS DA GUERRA
 
-Nesse caso:
-- Não complete o nome por adivinhação.
-- Não invente caracteres.
-- Extraia somente os caracteres realmente identificáveis.
-- A guilda deve ser extraída independentemente do nome.
+Resultado correto:
 
-REGRAS PARA ESTATÍSTICAS:
+{
+  "player_name": "GUlZIN7L",
+  "guild_name": "GRITOS DA GUERRA"
+}
+
+Resultado incorreto:
+
+{
+  "player_name": "GUlZIN7L GRITOS DA GUERRA"
+}
+
+ESTATÍSTICAS:
 
 - Kills deve ser um número inteiro.
 - Mortes deve ser um número inteiro ou null.
 - Assistências deve ser um número inteiro ou null.
 - Dano deve ser um número inteiro ou null.
-- Vitórias deve ser um número inteiro ou null.
-- Headshots deve ser um número inteiro ou null.
 - Se uma estatística não estiver visível, use null.
+- Não invente valores.
+- Extraia todos os jogadores visíveis.
+- Cada jogador deve aparecer apenas uma vez dentro da mesma imagem.
 
-REGRAS IMPORTANTES:
+IMPORTANTE SOBRE NOMES PARECIDOS:
 
-- Cada jogador deve aparecer apenas uma vez na resposta.
-- Não misture informações de jogadores diferentes.
-- Não associe a guilda de um jogador a outro.
-- Não use a guilda como nome do jogador.
-- Não use o nome da equipe como nome do jogador.
-- O campo team_name deve ser sempre null.
-- A guilda será usada internamente pelo sistema.
-- Não invente informações para preencher campos vazios.
+Dois jogadores podem aparecer com nomes visualmente diferentes por causa de:
+- Nome animado ou em movimento.
+- Texto cortado.
+- Diferenças de resolução.
+- Símbolos especiais.
+- Letras parcialmente escondidas.
 
-EXEMPLO:
+Não considere automaticamente que são pessoas diferentes.
+Entretanto, não una jogadores apenas porque possuem guildas iguais.
+Deixe a comparação definitiva para a etapa de identificação do sistema.
 
-Jogador: GUlZIN7L
-Guilda: PKS
+REGRAS FINAIS:
 
-Retorno correto:
-
-{
-  "player_name": "GUlZIN7L",
-  "guild_name": "PKS"
-}
-
-Retorno incorreto:
-
-{
-  "player_name": "GUlZIN7L PKS"
-}
+- player_name contém somente o nome do jogador.
+- guild_name contém somente a guilda identificada.
+- team_name deve ser sempre null.
+- Nunca use a guilda como nome de jogador.
+- Nunca use o nome de equipe como guilda sem evidência visual.
+- Não invente informações.
 
 Responda SOMENTE com JSON válido neste formato:
 
 {
   "players": [
     {
-      "player_name": "NOME EXATO DO JOGADOR",
-      "guild_name": "NOME DA GUILDA OU NULL",
+      "player_name": "NOME DO JOGADOR",
+      "guild_name": "NOME DA GUILDA",
       "kills": 0,
       "deaths": null,
       "assists": null,
@@ -150,6 +151,8 @@ Responda SOMENTE com JSON válido neste formato:
     }
   ]
 }
+
+Se a guilda não estiver visível, use null.
 
 Se não identificar jogadores, retorne:
 
@@ -171,18 +174,24 @@ Se não identificar jogadores, retorne:
         "https://generativelanguage.googleapis.com/v1beta/interactions",
         {
           method: "POST",
+
           headers: {
             "Content-Type": "application/json",
             "x-goog-api-key": apiKey
           },
+
           signal: controller.signal,
+
           body: JSON.stringify({
             model: "gemini-3.5-flash-lite",
+
             store: false,
+
             generation_config: {
               thinking_level: "minimal",
               max_output_tokens: 4096
             },
+
             input: [
               {
                 type: "text",
@@ -275,33 +284,23 @@ Se não identificar jogadores, retorne:
           player.player_name.trim().length > 0
         );
       })
-      .map(player => {
-        const guild = typeof player.guild_name === "string"
-          ? player.guild_name.trim()
-          : "";
+      .map(player => ({
+        ...player,
+        player_name: player.player_name.trim(),
 
-        return {
-          ...player,
-          player_name: player.player_name.trim(),
-          guild_name: guild || null,
-          team_name: null
-        };
-      });
+        guild_name:
+          typeof player.guild_name === "string" &&
+          player.guild_name.trim().length > 0
+            ? player.guild_name.trim()
+            : null,
+
+        team_name: null
+      }));
 
     console.log(
       "Análise concluída em:",
       ((Date.now() - startTime) / 1000).toFixed(2),
       "segundos"
-    );
-
-    console.log(
-      "Jogadores identificados:",
-      players.length
-    );
-
-    console.log(
-      "Guildas identificadas:",
-      players.filter(player => player.guild_name).length
     );
 
     return res.status(200).json({
