@@ -43,53 +43,94 @@ module.exports = async (req, res) => {
     }
 
     const prompt = `
-Você é um sistema especializado em leitura de tabelas de resultados de Free Fire.
+Você é um sistema especializado em leitura de resultados de Free Fire.
 
-Sua tarefa é identificar os JOGADORES e suas estatísticas.
-
-REGRA PRINCIPAL:
-Extraia os nomes exclusivamente da coluna que contém os nomes dos jogadores.
-
-É PROIBIDO:
-- Colocar nomes de guildas junto aos jogadores.
-- Colocar nomes de equipes junto aos jogadores.
-- Colocar nomes de clãs junto aos jogadores.
-- Usar informações da coluna de equipe para completar nomes.
-- Misturar duas colunas diferentes.
-- Inventar ou completar nomes que não estejam visíveis.
+Sua tarefa é identificar os jogadores, suas estatísticas e suas respectivas GUILDAS.
 
 IMPORTANTE:
-Se a tabela tiver colunas como:
-Jogador | Kills | Mortes | Assist. | Dano | Equipe
+As imagens podem ter tamanhos, resoluções, proporções, cortes,
+escalas, posições e qualidades diferentes.
 
-Você deve pegar o nome SOMENTE da coluna "Jogador".
+NÃO dependa de coordenadas fixas, dimensões específicas ou
+posições absolutas para localizar os dados.
 
-A coluna "Equipe" deve ser completamente ignorada.
+Analise a estrutura visual da imagem e identifique cada linha,
+bloco ou cartão correspondente a um jogador.
+
+REGRAS PARA IDENTIFICAR O JOGADOR:
+
+1. Extraia o nome exatamente como aparece na área destinada
+   ao nome do jogador.
+2. Não misture o nome do jogador com a guilda.
+3. Não acrescente palavras que não estejam visíveis.
+4. Preserve letras, números, símbolos e caracteres especiais.
+5. Não invente partes de nomes cortados ou ilegíveis.
+6. Se o nome estiver parcialmente visível, extraia somente
+   o que for possível identificar com segurança.
+
+REGRAS PARA IDENTIFICAR A GUILDA:
+
+1. Procure a informação da guilda associada visualmente
+   ao jogador.
+2. Em algumas telas, a guilda aparece logo abaixo do nome.
+3. Em outras imagens, a posição e o espaçamento podem mudar.
+4. Identifique a guilda pela relação visual com o jogador,
+   não por uma posição fixa na imagem.
+5. Extraia a guilda separadamente no campo guild_name.
+6. Nunca acrescente a guilda ao player_name.
+7. Se não encontrar uma guilda legível, use null.
+8. Não confunda guilda com equipe, clã, título ou informação
+   de outro jogador.
+
+REGRAS PARA NOMES ANIMADOS:
+
+Alguns nomes podem ser longos e apresentar rolagem horizontal.
+Por isso, partes do nome podem estar escondidas ou cortadas.
+
+Nesse caso:
+- Não complete o nome por adivinhação.
+- Não invente caracteres.
+- Extraia somente os caracteres realmente identificáveis.
+- A guilda deve ser extraída independentemente do nome.
+
+REGRAS PARA ESTATÍSTICAS:
+
+- Kills deve ser um número inteiro.
+- Mortes deve ser um número inteiro ou null.
+- Assistências deve ser um número inteiro ou null.
+- Dano deve ser um número inteiro ou null.
+- Vitórias deve ser um número inteiro ou null.
+- Headshots deve ser um número inteiro ou null.
+- Se uma estatística não estiver visível, use null.
+
+REGRAS IMPORTANTES:
+
+- Cada jogador deve aparecer apenas uma vez na resposta.
+- Não misture informações de jogadores diferentes.
+- Não associe a guilda de um jogador a outro.
+- Não use a guilda como nome do jogador.
+- Não use o nome da equipe como nome do jogador.
+- O campo team_name deve ser sempre null.
+- A guilda será usada internamente pelo sistema.
+- Não invente informações para preencher campos vazios.
 
 EXEMPLO:
-Se aparecer:
 
 Jogador: GUlZIN7L
-Equipe: GRITOS DA GUERRA
+Guilda: PKS
 
-O resultado correto será:
-"player_name": "GUlZIN7L"
+Retorno correto:
 
-Nunca retorne:
-"GUlZIN7L GRITOS DA GUERRA"
+{
+  "player_name": "GUlZIN7L",
+  "guild_name": "PKS"
+}
 
-OUTRAS REGRAS:
-- Preserve o nome exatamente como aparece na coluna de jogadores.
-- Não acrescente palavras de outras colunas.
-- Não confunda nome de guilda com nome de jogador.
-- Não use o nome da equipe como nome de jogador.
-- Cada jogador deve aparecer apenas uma vez.
-- Extraia todos os jogadores visíveis.
-- Kills deve ser um número inteiro.
-- Se uma estatística não estiver visível, use null.
-- Se o nome estiver ilegível, não invente.
-- O campo team_name deve ser sempre null.
-- Não retorne nomes de guildas ou equipes em nenhum campo.
+Retorno incorreto:
+
+{
+  "player_name": "GUlZIN7L PKS"
+}
 
 Responda SOMENTE com JSON válido neste formato:
 
@@ -97,6 +138,7 @@ Responda SOMENTE com JSON válido neste formato:
   "players": [
     {
       "player_name": "NOME EXATO DO JOGADOR",
+      "guild_name": "NOME DA GUILDA OU NULL",
       "kills": 0,
       "deaths": null,
       "assists": null,
@@ -110,6 +152,7 @@ Responda SOMENTE com JSON válido neste formato:
 }
 
 Se não identificar jogadores, retorne:
+
 {
   "players": []
 }
@@ -128,24 +171,18 @@ Se não identificar jogadores, retorne:
         "https://generativelanguage.googleapis.com/v1beta/interactions",
         {
           method: "POST",
-
           headers: {
             "Content-Type": "application/json",
             "x-goog-api-key": apiKey
           },
-
           signal: controller.signal,
-
           body: JSON.stringify({
             model: "gemini-3.5-flash-lite",
-
             store: false,
-
             generation_config: {
               thinking_level: "minimal",
               max_output_tokens: 4096
             },
-
             input: [
               {
                 type: "text",
@@ -230,7 +267,6 @@ Se não identificar jogadores, retorne:
       });
     }
 
-    // Remove possíveis nomes de equipe retornados pela IA.
     const players = data.players
       .filter(player => {
         return (
@@ -239,16 +275,33 @@ Se não identificar jogadores, retorne:
           player.player_name.trim().length > 0
         );
       })
-      .map(player => ({
-        ...player,
-        player_name: player.player_name.trim(),
-        team_name: null
-      }));
+      .map(player => {
+        const guild = typeof player.guild_name === "string"
+          ? player.guild_name.trim()
+          : "";
+
+        return {
+          ...player,
+          player_name: player.player_name.trim(),
+          guild_name: guild || null,
+          team_name: null
+        };
+      });
 
     console.log(
       "Análise concluída em:",
       ((Date.now() - startTime) / 1000).toFixed(2),
       "segundos"
+    );
+
+    console.log(
+      "Jogadores identificados:",
+      players.length
+    );
+
+    console.log(
+      "Guildas identificadas:",
+      players.filter(player => player.guild_name).length
     );
 
     return res.status(200).json({
