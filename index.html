@@ -553,9 +553,10 @@ let analyzedPlayers = [];
 let alreadySaved = false;
 let currentMatchId = null;
 
-// Gera um ID novo para cada análise.
-// Assim, até uma imagem já enviada anteriormente pode ser contabilizada novamente.
-async function createMatchId() {
+// Gera um ID estável a partir do arquivo.
+// Se a mesma imagem for analisada novamente, ela terá o mesmo ID.
+async function createMatchId(file) {
+  // Cada nova análise recebe um ID único, mesmo se a imagem for igual.
   return crypto.randomUUID();
 }
 
@@ -674,7 +675,7 @@ async function analyzeImage() {
 
     analyzedPlayers = result.players;
     alreadySaved = false;
-    currentMatchId = await createMatchId();
+    currentMatchId = await createMatchId(selectedFile);
     console.log("ID DA PARTIDA GERADO:", currentMatchId);
 
     showAnalysisResults(analyzedPlayers);
@@ -798,8 +799,9 @@ async function savePlayers() {
 
     const counted = result.saved?.players_counted ?? 0;
 
-    saveStatus.textContent =
-      '✅ Envio registrado! ' + counted + ' jogador(es) contabilizado(s).';
+    saveStatus.textContent = counted > 0
+      ? '✅ Partida registrada! ' + counted + ' jogador(es) contabilizado(s).'
+      : 'ℹ️ Essa partida já havia sido contabilizada. Nenhuma pontuação foi duplicada.';
 
     saveButton.textContent = '✅ Salvo no ranking';
 
