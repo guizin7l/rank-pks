@@ -43,19 +43,60 @@ module.exports = async (req, res) => {
     }
 
     const prompt = `
-Analise esta imagem de uma tabela de resultados de Free Fire.
+Você é um sistema especializado em leitura de tabelas de resultados de Free Fire.
 
-Extraia TODOS os jogadores que conseguir identificar.
+Sua tarefa é identificar os JOGADORES e suas estatísticas.
 
-Não invente informações.
-Se um dado não estiver visível, use null.
+REGRA PRINCIPAL:
+Extraia os nomes exclusivamente da coluna que contém os nomes dos jogadores.
+
+É PROIBIDO:
+- Colocar nomes de guildas junto aos jogadores.
+- Colocar nomes de equipes junto aos jogadores.
+- Colocar nomes de clãs junto aos jogadores.
+- Usar informações da coluna de equipe para completar nomes.
+- Misturar duas colunas diferentes.
+- Inventar ou completar nomes que não estejam visíveis.
+
+IMPORTANTE:
+Se a tabela tiver colunas como:
+Jogador | Kills | Mortes | Assist. | Dano | Equipe
+
+Você deve pegar o nome SOMENTE da coluna "Jogador".
+
+A coluna "Equipe" deve ser completamente ignorada.
+
+EXEMPLO:
+Se aparecer:
+
+Jogador: GUlZIN7L
+Equipe: GRITOS DA GUERRA
+
+O resultado correto será:
+"player_name": "GUlZIN7L"
+
+Nunca retorne:
+"GUlZIN7L GRITOS DA GUERRA"
+
+OUTRAS REGRAS:
+- Preserve o nome exatamente como aparece na coluna de jogadores.
+- Não acrescente palavras de outras colunas.
+- Não confunda nome de guilda com nome de jogador.
+- Não use o nome da equipe como nome de jogador.
+- Cada jogador deve aparecer apenas uma vez.
+- Extraia todos os jogadores visíveis.
+- Kills deve ser um número inteiro.
+- Se uma estatística não estiver visível, use null.
+- Se o nome estiver ilegível, não invente.
+- O campo team_name deve ser sempre null.
+- Não retorne nomes de guildas ou equipes em nenhum campo.
 
 Responda SOMENTE com JSON válido neste formato:
 
 {
   "players": [
     {
-      "player_name": "nome",
+      "player_name": "NOME EXATO DO JOGADOR",
       "kills": 0,
       "deaths": null,
       "assists": null,
@@ -68,15 +109,10 @@ Responda SOMENTE com JSON válido neste formato:
   ]
 }
 
-REGRAS:
-- Cada jogador deve aparecer apenas uma vez.
-- Kills deve ser um número inteiro.
-- Não confunda posição com quantidade de kills.
-- Preserve exatamente os nomes visíveis.
-- Não invente nomes ilegíveis.
-- Use null para informações não visíveis.
-- Não ignore jogadores visíveis.
-- Se não identificar jogadores, retorne players vazio.
+Se não identificar jogadores, retorne:
+{
+  "players": []
+}
 `;
 
     const controller = new AbortController();
@@ -194,13 +230,30 @@ REGRAS:
       });
     }
 
+    // Remove possíveis nomes de equipe retornados pela IA.
+    const players = data.players
+      .filter(player => {
+        return (
+          player &&
+          typeof player.player_name === "string" &&
+          player.player_name.trim().length > 0
+        );
+      })
+      .map(player => ({
+        ...player,
+        player_name: player.player_name.trim(),
+        team_name: null
+      }));
+
     console.log(
       "Análise concluída em:",
       ((Date.now() - startTime) / 1000).toFixed(2),
       "segundos"
     );
 
-    return res.status(200).json(data);
+    return res.status(200).json({
+      players
+    });
 
   } catch (error) {
     console.error("Erro na análise:", error);
